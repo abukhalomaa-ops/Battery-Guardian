@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Combo box caret for the dark theme (matches text_secondary #94A3B8).
+       Qt's stylesheet engine cannot draw a CSS border-triangle, so the caret is
+       a real asset loaded through QComboBox::down-arrow { image: url(...) }. -->
+  <path d="M3.5 6.5 L8 11 L12.5 6.5" fill="none" stroke="#94A3B8" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
