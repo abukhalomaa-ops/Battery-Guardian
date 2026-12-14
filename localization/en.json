@@ -6,6 +6,8 @@
   "settings": "Settings",
   "diagnostics": "Diagnostics",
   "about": "About",
+  "collapse_sidebar": "Collapse sidebar",
+  "expand_sidebar": "Expand sidebar",
   
   "battery_level": "Battery Level",
   "battery_status": "Status",

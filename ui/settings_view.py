@@ -867,12 +867,13 @@ class SettingsView(QWidget):
         self.content_layout.addWidget(card)
 
     def _apply_accent_preview(self):
-        color = str(self.settings.get("accent_color") or "#2563EB").strip() or "#2563EB"
+        raw = str(self.settings.get("accent_color") or "#2563EB").strip()
+        color = raw.upper() if QColor(raw).isValid() else "#2563EB"
         self.btn_accent.setStyleSheet(
             f"background-color: {color}; color: #FFFFFF; border: none; "
             f"border-radius: 6px; padding: 6px 10px; font-weight: 600;"
         )
-        self.btn_accent.setText(color.upper())
+        self.btn_accent.setText(color)
 
     def _on_choose_accent(self):
         current = QColor(self.settings.get("accent_color", "#2563EB"))

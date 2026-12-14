@@ -5,6 +5,7 @@ Displays app version, features, developers, and update checking.
 import json
 import re
 
+from PyQt6 import sip
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QPushButton, QFrame, QMessageBox
 )
@@ -140,6 +141,8 @@ class AboutView(QWidget):
         return data
 
     def _on_latest_release(self, reply):
+        if sip.isdeleted(self):
+            return
         status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
         error = reply.error()
         data = self._consume_reply(reply)
@@ -148,6 +151,9 @@ class AboutView(QWidget):
             try:
                 payload = json.loads(data.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
+                self._fail_check()
+                return
+            if not isinstance(payload, dict):
                 self._fail_check()
                 return
             tag = payload.get("tag_name") or ""
@@ -160,6 +166,8 @@ class AboutView(QWidget):
             self._fail_check()
 
     def _on_latest_tag(self, reply):
+        if sip.isdeleted(self):
+            return
         error = reply.error()
         data = self._consume_reply(reply)
         if error != QNetworkReply.NetworkError.NoError:

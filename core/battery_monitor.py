@@ -11,7 +11,7 @@ timer, and the "remaining time" is retried a few times because Windows needs a
 couple of seconds to recompute it after each AC/battery switch.
 """
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Dict, List, Optional
 from datetime import datetime
 import ctypes
 
@@ -161,6 +161,7 @@ class BatteryMonitor(QObject):
         self._signals = _SampleSignals(self)
         self._signals.finished.connect(self._on_sample_finished)
         self._active_task: Optional[_SampleTask] = None
+        self._tasks_by_gen: Dict[int, List[_SampleTask]] = {}
         self._sample_in_flight = False
         self._generation = 0
         self._power_filter: Optional[_PowerBroadcastFilter] = None
@@ -237,10 +238,16 @@ class BatteryMonitor(QObject):
         task = _SampleTask(
             lambda: self._collect_hardware_state(deep_time_probe), self._signals, gen)
         self._active_task = task
+        self._tasks_by_gen.setdefault(gen, []).append(task)
         try:
             self._pool.start(task)
         except Exception as e:
             logger.error(f"Could not start the battery sampling task: {e}", exc_info=True)
+            tasks = self._tasks_by_gen.get(gen)
+            if tasks and task in tasks:
+                tasks.remove(task)
+                if not tasks:
+                    self._tasks_by_gen.pop(gen, None)
             self._active_task = None
             self._sample_in_flight = False
 
@@ -329,8 +336,14 @@ class BatteryMonitor(QObject):
 
     def _on_sample_finished(self, snapshot: Optional[BatterySnapshot], generation: Optional[int] = None):
         """Apply a freshly sampled snapshot - always runs on the GUI thread."""
-        if generation is not None and generation != self._generation:
-            return
+        if generation is not None:
+            tasks = self._tasks_by_gen.get(generation)
+            if tasks:
+                tasks.pop(0)
+                if not tasks:
+                    self._tasks_by_gen.pop(generation, None)
+            if generation != self._generation:
+                return
         self._sample_in_flight = False
         self._active_task = None
         if snapshot is None:

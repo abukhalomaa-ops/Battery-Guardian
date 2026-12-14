@@ -8,7 +8,7 @@ import sys
 
 APP_NAME = "Battery Guardian"
 APP_NAME_AR = "حارس البطارية"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_AUTHOR = "Battery Guardian Team"
 APP_DESCRIPTION = "A modern, intelligent battery monitor for Windows with smart notifications and health insights."
 APP_DESCRIPTION_AR = "برنامج حديث وذكي لمراقبة بطارية الكمبيوتر المحمول مع إشعارات ذكية وإحصائيات متقدمة."

@@ -11,7 +11,7 @@
 ;  طريقة البناء | How to build the installer
 ;    * شغّل build_installer.bat  (أو)
 ;    * "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" BatteryGuardian.iss
-;    الناتج: Output\BatteryGuardian-1.0.0-Setup.exe
+;    الناتج: Output\BatteryGuardian-1.0.1-Setup.exe
 ;
 ;  ملاحظات | Notes
 ;    - حدّث AppVersion هنا مع APP_VERSION في utils/constants.py
@@ -25,8 +25,8 @@
 
 #define AppName        "Battery Guardian"
 #define AppNameAr      "حارس البطارية"
-#define AppVersion     "1.0.0"
-#define AppVersionNum  "1.0.0.0"
+#define AppVersion     "1.0.1"
+#define AppVersionNum  "1.0.1.0"
 #define AppPublisher   "Battery Guardian Team"
 #define AppURL         "https://github.com/abukhalomaa-ops/Battery-Guardian"
 #define AppExeName     "BatteryGuardian.exe"

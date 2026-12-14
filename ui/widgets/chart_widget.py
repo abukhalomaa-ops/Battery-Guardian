@@ -45,9 +45,10 @@ class BatteryChartWidget(QWidget):
             self._hover_index = idx
             pt = self.data_points[idx]
             ts = pt.get("timestamp", "")
-            perc = pt.get("percent", 0)
+            perc = pt.get("percent")
+            perc_str = "N/A" if perc is None else f"{perc}%"
             status = pt.get("status", "")
-            QToolTip.showText(event.globalPosition().toPoint(), f"🕒 {ts}\n🔋 {perc}%\n⚡ {status}", self)
+            QToolTip.showText(event.globalPosition().toPoint(), f"🕒 {ts}\n🔋 {perc_str}\n⚡ {status}", self)
             if changed:
                 self.update()
         else:
@@ -115,14 +116,16 @@ class BatteryChartWidget(QWidget):
             fill_path.lineTo(points[-1].x(), pad_top + plot_h)
             fill_path.closeSubpath()
 
-            grad = QLinearGradient(0.0, float(pad_top), 0.0, float(pad_top + plot_h))
             ac = QColor(self._accent_color)
+            if not ac.isValid():
+                ac = QColor("#3B82F6")
+            grad = QLinearGradient(0.0, float(pad_top), 0.0, float(pad_top + plot_h))
             grad.setColorAt(0.0, QColor(ac.red(), ac.green(), ac.blue(), 90))
             grad.setColorAt(1.0, QColor(ac.red(), ac.green(), ac.blue(), 5))
             painter.fillPath(fill_path, QBrush(grad))
 
             # Draw stroke path
-            stroke_pen = QPen(QColor(self._accent_color), 2.5)
+            stroke_pen = QPen(ac, 2.5)
             painter.setPen(stroke_pen)
             line_path = QPainterPath()
             line_path.moveTo(points[0])
@@ -133,7 +136,7 @@ class BatteryChartWidget(QWidget):
             # Highlight hover point
             if self._hover_index is not None and self._hover_index < len(points):
                 hp = points[self._hover_index]
-                painter.setBrush(QColor(self._accent_color))
+                painter.setBrush(ac)
                 painter.setPen(QPen(Qt.GlobalColor.white, 2))
                 painter.drawEllipse(hp, 5, 5)
         finally:

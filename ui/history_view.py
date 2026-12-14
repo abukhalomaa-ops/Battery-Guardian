@@ -105,7 +105,7 @@ class HistoryView(QWidget):
         self.filter_combo.addItem(self.loc.tr("filter_24h"), "24h")
         self.filter_combo.addItem(self.loc.tr("filter_7d"), "7d")
         self.filter_combo.addItem(self.loc.tr("filter_30d"), "30d")
-        self.filter_combo.currentIndexChanged.connect(lambda _index: self.load_data())
+        self.filter_combo.currentIndexChanged.connect(self._on_filter_changed)
         top_bar.addWidget(self.filter_combo)
 
         # Export CSV Button
@@ -178,6 +178,9 @@ class HistoryView(QWidget):
     # ------------------------------------------------------------------
     # Data loading (never blocks the GUI thread)
     # ------------------------------------------------------------------
+    def _on_filter_changed(self, _index: int = 0):
+        self.load_data()
+
     def load_data(self):
         """Request a fresh snapshot of the history (returns immediately).
 

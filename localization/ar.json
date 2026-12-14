@@ -6,6 +6,8 @@
   "settings": "الإعدادات",
   "diagnostics": "فحص البطارية",
   "about": "حول البرنامج",
+  "collapse_sidebar": "طي القائمة الجانبية",
+  "expand_sidebar": "توسيع القائمة الجانبية",
   
   "battery_level": "مستوى البطارية",
   "battery_status": "حالة البطارية",

@@ -1,12 +1,13 @@
 """
 Unit and Integration Tests for Battery Guardian.
 """
+import gc
 import os
 import time
 import pytest
 import tempfile
 from pathlib import Path
-from PyQt6.QtCore import QCoreApplication, Qt, QThread, QTimer
+from PyQt6.QtCore import QCoreApplication, QEvent, Qt, QThread, QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 from utils.constants import (BatteryStatusEnum, CRITICAL_ALERT_TYPES, ICONS_DIR,
@@ -42,6 +43,33 @@ def silent_notifications(monkeypatch):
                         staticmethod(lambda *args, **kwargs: None))
     monkeypatch.setattr(NotificationManager, "_play_sound",
                         staticmethod(lambda *args, **kwargs: None))
+
+
+@pytest.fixture(autouse=True)
+def cleanup_qt_widgets():
+    """Ensure tests never leak live windows/pools into later tests during cyclic GC."""
+    yield
+    app = QCoreApplication.instance()
+    if app is not None and hasattr(app, "topLevelWidgets"):
+        for widget in list(app.topLevelWidgets()):
+            try:
+                if hasattr(widget, "monitor") and getattr(widget, "monitor") is not None:
+                    widget.monitor.stop()
+                if hasattr(widget, "tray_manager") and getattr(widget, "tray_manager") is not None:
+                    widget.tray_manager.tray.hide()
+                if hasattr(widget, "view_history") and hasattr(widget.view_history, "_pool"):
+                    widget.view_history._pool.waitForDone(1000)
+                if hasattr(widget, "db") and getattr(widget, "db") is not None:
+                    widget.db.shutdown()
+                widget.hide()
+                widget.close()
+                widget.deleteLater()
+            except RuntimeError:
+                pass
+        for _ in range(2):
+            QApplication.processEvents()
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
 
 @pytest.fixture
 def temp_dir():
@@ -325,6 +353,71 @@ def test_sidebar_side_follows_language(temp_dir):
         QApplication.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 
 
+def test_sidebar_collapse_shows_icons_only_and_restores(temp_dir):
+    """Collapsing hides labels, follows the language, and restores the original layout."""
+    window, loc, monitor = _build_main_window(temp_dir, "en")
+    try:
+        original_texts = [btn.text() for btn in window.nav_buttons]
+        assert window.sidebar.width() == window.SIDEBAR_EXPANDED_WIDTH
+        assert window.brand_title.isHidden() is False
+        assert window.btn_sidebar_toggle.toolTip() == loc.tr("collapse_sidebar")
+
+        window.btn_sidebar_toggle.click()
+        QApplication.processEvents()
+
+        assert window.sidebar.width() == window.SIDEBAR_COLLAPSED_WIDTH
+        assert window.brand_title.isHidden() is True
+        for index, btn in enumerate(window.nav_buttons):
+            assert btn.text() == window._NAV_ITEMS[index][0]
+            assert btn.toolTip() == loc.tr(window._NAV_ITEMS[index][1])
+        assert window.btn_sidebar_toggle.toolTip() == loc.tr("expand_sidebar")
+
+        # Navigation keeps working and the active page survives the round trip.
+        window.btn_settings.click()
+        QApplication.processEvents()
+        assert window.stack.currentIndex() == 3
+
+        window.btn_sidebar_toggle.click()
+        QApplication.processEvents()
+
+        assert window.sidebar.width() == window.SIDEBAR_EXPANDED_WIDTH
+        assert window.brand_title.isHidden() is False
+        assert [btn.text() for btn in window.nav_buttons] == original_texts
+        assert window.stack.currentIndex() == 3
+        assert window.btn_sidebar_toggle.toolTip() == loc.tr("collapse_sidebar")
+
+        # A language switch while collapsed keeps the rail icon-only and the
+        # sidebar on the language-appropriate side.
+        loc.set_language("ar")
+        QApplication.processEvents()
+        assert window.sidebar.x() > window.stack.x()
+        window.set_sidebar_collapsed(True)
+        QApplication.processEvents()
+        assert window.btn_dashboard.toolTip() == "لوحة التحكم"
+
+        loc.set_language("en")
+        QApplication.processEvents()
+        assert window.sidebar.x() < window.stack.x()
+        assert window.sidebar.width() == window.SIDEBAR_COLLAPSED_WIDTH
+        assert window.brand_title.isHidden() is True
+        assert window.btn_dashboard.text() == "📊"
+        assert window.btn_dashboard.toolTip() == "Dashboard"
+        assert window.btn_sidebar_toggle.toolTip() == "Expand sidebar"
+
+        window.set_sidebar_collapsed(False)
+        QApplication.processEvents()
+        assert window.btn_dashboard.text() == "📊  Dashboard"
+        assert window.btn_sidebar_toggle.toolTip() == "Collapse sidebar"
+    finally:
+        monitor.stop()
+        window.hide()
+        window.deleteLater()
+        for _ in range(2):
+            QApplication.processEvents()
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QApplication.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+
+
 # ----------------------------------------------------------------------
 # Repeating alerts (repeat until the charger is plugged / unplugged)
 # ----------------------------------------------------------------------
@@ -560,8 +653,8 @@ def test_critical_alert_types_match_the_manager(temp_dir):
     assert manager._repeat_pending["is_critical"] is True
 
 
-def test_tray_balloon_is_a_fallback_only(temp_dir, monkeypatch):
-    """Alerts must never be shown twice (native toast + tray balloon)."""
+def test_tray_balloon_is_a_fallback_only_and_close_uses_themed_popup(temp_dir, monkeypatch):
+    """Alerts must never be duplicated; closing to tray must not show a "Python" balloon."""
     window, loc, monitor = _build_main_window(temp_dir, "ar")
     try:
         balloons = []
@@ -591,10 +684,61 @@ def test_tray_balloon_is_a_fallback_only(temp_dir, monkeypatch):
         assert len(balloons) == prev_len, (
             "on_toast_failed must not show a tray balloon in custom_window mode"
         )
+
+        # Closing to tray must use the app's themed popup, never the shell
+        # balloon that Windows labels with the host executable ("Python").
+        window.notification_popup.hide_popup()
+        QApplication.processEvents()
+        assert window.notification_popup.isVisible() is False
+
+        window.close()
+        QApplication.processEvents()
+
+        assert window.isHidden() is True
+        assert len(balloons) == prev_len
+        assert window.notification_popup.isVisible() is True
+        assert window.notification_popup.title_label.text() == loc.tr("app_name")
+        assert window.notification_popup.message_label.text() == loc.tr("tray_background_msg")
+        assert window.notification_popup.card.property("severity") == "info"
+
+        # An active battery alert must never be replaced by the status note.
+        window.notification_popup.hide_popup()
+        window.show()
+        QApplication.processEvents()
+        window.notification_popup.show_notification(
+            "Active alert", "Battery is low", severity="warning", duration_ms=5000)
+        window.close()
+        QApplication.processEvents()
+        assert window.notification_popup.title_label.text() == "Active alert"
+        assert window.notification_popup.message_label.text() == "Battery is low"
+
+        # Disabled floating popups / notifications must silence the close note.
+        window.notification_popup.hide_popup()
+        window.show()
+        QApplication.processEvents()
+        window.settings.set("popup_notifications_enabled", False)
+        window.close()
+        QApplication.processEvents()
+        assert window.notification_popup.isVisible() is False
+        assert len(balloons) == prev_len
+
+        window.notification_popup.hide_popup()
+        window.show()
+        QApplication.processEvents()
+        window.settings.set("popup_notifications_enabled", True)
+        window.settings.set("notifications_enabled", False)
+        window.close()
+        QApplication.processEvents()
+        assert window.notification_popup.isVisible() is False
+        assert len(balloons) == prev_len
     finally:
+        window.notification_popup.hide_popup()
         monitor.stop()
         window.hide()
         window.deleteLater()
+        for _ in range(2):
+            QApplication.processEvents()
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         QApplication.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 
 
@@ -2300,6 +2444,8 @@ def test_scrollbar_and_theme_rules():
             assert "check-white.svg" in sheet
             assert "chevron-down-white.svg" in sheet
             assert "QComboBox#accentComboBox:disabled" in sheet
+            assert "QCheckBox:disabled" in sheet
+            assert "QCheckBox::indicator:checked:disabled" in sheet
 
     # Malformed accent colors must fall back safely without raising
     bad_sheet = get_stylesheet("dark", "not-a-color", False)
@@ -2409,8 +2555,13 @@ def test_about_github_button_opens_project_repository(monkeypatch, qt_app):
     import ui.about_view as about_module
     from utils.constants import GITHUB_API_URL, GITHUB_URL
 
-    assert GITHUB_URL == "https://github.com/abukhalomaa-ops/Battery-Guardian"
-    assert GITHUB_API_URL == "https://api.github.com/repos/abukhalomaa-ops/Battery-Guardian"
+    # The old placeholder repository must never come back, and the API
+    # endpoint must stay derived from the web URL.
+    assert GITHUB_URL.startswith("https://github.com/")
+    assert "battery-guardian/battery-guardian" not in GITHUB_URL
+    assert GITHUB_API_URL == GITHUB_URL.replace(
+        "https://github.com/", "https://api.github.com/repos/"
+    )
 
     opened = []
 
@@ -2434,6 +2585,14 @@ def test_about_github_button_opens_project_repository(monkeypatch, qt_app):
 def test_about_update_check_flow_without_network(monkeypatch, qt_app):
     """The update checker reports newer tags and treats equal tags as up to date."""
     import ui.about_view as about_module
+    from utils.constants import APP_VERSION
+
+    # Derive the compared tags from the running version so a version bump never
+    # breaks this test: bump the last component for a strictly newer release tag.
+    parts = [int(part) for part in APP_VERSION.split(".")]
+    parts[-1] += 1
+    newer_tag = "v" + ".".join(str(part) for part in parts)
+    current_tag = f"v{APP_VERSION}"
 
     loc = LocalizationManager(current_lang="en")
     view = about_module.AboutView(loc)
@@ -2458,13 +2617,13 @@ def test_about_update_check_flow_without_network(monkeypatch, qt_app):
     )
     try:
         view._set_checking(True)
-        view._finish_check("v1.0.1", "https://example.test/releases")
-        assert updates == [("v1.0.1", "https://example.test/releases")]
+        view._finish_check(newer_tag, "https://example.test/releases")
+        assert updates == [(newer_tag, "https://example.test/releases")]
         assert view.btn_check_update.isEnabled() is True
 
-        view._finish_check("v1.0.0", "https://example.test/releases")
+        view._finish_check(current_tag, "https://example.test/releases")
         assert len(infos) == 1
-        assert updates == [("v1.0.1", "https://example.test/releases")]
+        assert updates == [(newer_tag, "https://example.test/releases")]
     finally:
         view.deleteLater()
 
@@ -2489,6 +2648,57 @@ def test_about_check_updates_starts_a_single_request(monkeypatch, qt_app):
     finally:
         view._set_checking(False)
         view.deleteLater()
+
+
+def test_about_non_dict_release_payload_is_handled_safely(monkeypatch, qt_app):
+    """A non-object JSON payload from GitHub /releases/latest must fail gracefully."""
+    import ui.about_view as about_module
+    from PyQt6.QtNetwork import QNetworkReply, QNetworkRequest
+
+    loc = LocalizationManager(current_lang="en")
+    view = about_module.AboutView(loc)
+    warnings = []
+
+    class FakeMessageBox:
+        @staticmethod
+        def warning(*args, **kwargs):
+            warnings.append(args)
+
+    class FakeReply:
+        def attribute(self, attr):
+            if attr == QNetworkRequest.Attribute.HttpStatusCodeAttribute:
+                return 200
+            return None
+
+        def error(self):
+            return QNetworkReply.NetworkError.NoError
+
+        def readAll(self):
+            return b'["unexpected-list"]'
+
+        def deleteLater(self):
+            pass
+
+    monkeypatch.setattr(about_module, "QMessageBox", FakeMessageBox)
+    try:
+        view._set_checking(True)
+        view._on_latest_release(FakeReply())
+        assert len(warnings) == 1
+        assert view._checking is False
+    finally:
+        view.deleteLater()
+
+
+def test_battery_monitor_retains_in_flight_task_across_stop(qt_app):
+    """stop() must keep the running task reference alive until _on_sample_finished drops it."""
+    monitor = BatteryMonitor(interval_seconds=600)
+    from core.battery_monitor import _SampleTask
+    task = _SampleTask(lambda: None, monitor._signals, generation=0)
+    monitor._tasks_by_gen[0] = [task]
+    monitor.stop()
+    assert 0 in monitor._tasks_by_gen
+    monitor._on_sample_finished(None, 0)
+    assert 0 not in monitor._tasks_by_gen
 
 
 

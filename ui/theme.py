@@ -78,13 +78,15 @@ def get_stylesheet(theme: str = "dark", accent_color: str = "#2563EB", is_rtl: b
     accent_pressed = _shade(accent_color, 0.85)
     accent_soft = _rgba(accent_color, 0.25)
 
-    # Scrollbar palette: soft translucent pill in rest state, crisp on hover.
+    # Scrollbar & disabled-check palette: soft translucent pill in rest state, crisp on hover.
     if is_dark:
         scroll_handle = "rgba(148, 163, 184, 0.35)"
         scroll_handle_hover = "rgba(148, 163, 184, 0.65)"
+        check_disabled_bg = "rgba(148, 163, 184, 0.45)"
     else:
         scroll_handle = "rgba(100, 116, 139, 0.30)"
         scroll_handle_hover = "rgba(100, 116, 139, 0.60)"
+        check_disabled_bg = "rgba(100, 116, 139, 0.45)"
 
     font_family = "'Segoe UI', 'Segoe UI Variable', 'Tahoma', 'Arial', sans-serif"
 
@@ -157,6 +159,20 @@ def get_stylesheet(theme: str = "dark", accent_color: str = "#2563EB", is_rtl: b
         background-color: {accent_color};
         color: #FFFFFF;
         font-weight: 600;
+    }}
+
+    /* Collapse/expand toggle in the sidebar header */
+    #sidebar QPushButton#sidebarToggle {{
+        text-align: center;
+        padding: 10px 8px;
+        font-size: 15px;
+    }}
+
+    /* Icon-only rail: labels are hidden, so keep the glyph centered */
+    #sidebar QPushButton[collapsed="true"] {{
+        text-align: center;
+        padding: 10px 0px;
+        font-size: 16px;
     }}
 
     /* In-window alert banner (battery alerts that must not be missed).
@@ -409,6 +425,10 @@ def get_stylesheet(theme: str = "dark", accent_color: str = "#2563EB", is_rtl: b
         border: none;
         width: {arrow_space}px;
         background: transparent;
+    }}
+
+    QComboBox#accentComboBox::drop-down:hover {{
+        background-color: transparent;
     }}
 
     QComboBox#accentComboBox::down-arrow {{
@@ -675,6 +695,10 @@ def get_stylesheet(theme: str = "dark", accent_color: str = "#2563EB", is_rtl: b
         font-weight: 500;
     }}
 
+    QCheckBox:disabled {{
+        color: {text_secondary};
+    }}
+
     QCheckBox::indicator {{
         width: 18px;
         height: 18px;
@@ -701,6 +725,12 @@ def get_stylesheet(theme: str = "dark", accent_color: str = "#2563EB", is_rtl: b
     QCheckBox::indicator:disabled {{
         background: transparent;
         border-color: {border_color};
+    }}
+
+    QCheckBox::indicator:checked:disabled {{
+        background-color: {check_disabled_bg};
+        border-color: {check_disabled_bg};
+        image: url("{check_icon}");
     }}
 
     /* Tables */

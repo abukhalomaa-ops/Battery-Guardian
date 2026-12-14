@@ -5,7 +5,7 @@ Houses Sidebar Navigation, View Stacks, and System Tray integration.
 from PyQt6 import sip
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
-    QStackedWidget, QLabel, QFrame, QApplication
+    QStackedWidget, QLabel, QFrame, QApplication, QSizePolicy
 )
 from PyQt6.QtCore import Qt, QSize, QTimer
 from PyQt6.QtGui import QIcon, QCloseEvent
@@ -30,6 +30,19 @@ from utils.constants import CRITICAL_ALERT_TYPES, NotificationType
 from utils.helpers import get_windows_system_theme, to_int
 
 class MainWindow(QMainWindow):
+    # Sidebar geometry in pixels. Collapsed mode keeps icons only.
+    SIDEBAR_EXPANDED_WIDTH = 220
+    SIDEBAR_COLLAPSED_WIDTH = 64
+
+    # (emoji icon, localization key) for every sidebar destination.
+    _NAV_ITEMS = (
+        ("📊", "dashboard"),
+        ("📈", "history"),
+        ("🔍", "diagnostics"),
+        ("⚙️", "settings"),
+        ("ℹ️", "about"),
+    )
+
     # Alert types that are mirrored inside the window (see on_notification_triggered).
     _BATTERY_ALERT_TYPES = frozenset({
         NotificationType.LOW_BATTERY.value,
@@ -55,6 +68,8 @@ class MainWindow(QMainWindow):
         self.notif_mgr = notif_mgr
         self.db = db
         self.app_icon = icon
+        # The sidebar starts expanded, exactly like the original layout.
+        self._sidebar_collapsed = False
 
         self.setWindowTitle(self.loc.tr("app_name"))
         self.setWindowIcon(self.app_icon)
@@ -94,26 +109,38 @@ class MainWindow(QMainWindow):
         # Sidebar
         self.sidebar = QFrame()
         self.sidebar.setObjectName("sidebar")
-        self.sidebar.setFixedWidth(220)
+        self.sidebar.setFixedWidth(self.SIDEBAR_EXPANDED_WIDTH)
         sidebar_layout = QVBoxLayout(self.sidebar)
+        self.sidebar_layout = sidebar_layout
         sidebar_layout.setContentsMargins(16, 24, 16, 24)
         sidebar_layout.setSpacing(8)
 
-        # App Brand in Sidebar
+        # App Brand in Sidebar + collapse/expand toggle
         brand_layout = QHBoxLayout()
+        brand_layout.setSpacing(6)
         self.brand_title = QLabel(self.loc.tr("app_name"))
         self.brand_title.setStyleSheet("font-size: 17px; font-weight: 700; color: #3B82F6;")
-        brand_layout.addWidget(self.brand_title)
+        brand_layout.addWidget(self.brand_title, stretch=1)
+
+        self.btn_sidebar_toggle = QPushButton("☰")
+        self.btn_sidebar_toggle.setObjectName("sidebarToggle")
+        self.btn_sidebar_toggle.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.btn_sidebar_toggle.setToolTip(self.loc.tr("collapse_sidebar"))
+        self.btn_sidebar_toggle.setAccessibleName(self.loc.tr("collapse_sidebar"))
+        self.btn_sidebar_toggle.clicked.connect(self.toggle_sidebar)
+        brand_layout.addWidget(self.btn_sidebar_toggle)
+
         sidebar_layout.addLayout(brand_layout)
         sidebar_layout.addSpacing(20)
 
         # Nav Buttons
         self.nav_buttons = []
-        self.btn_dashboard = self._add_nav_btn(sidebar_layout, "📊  " + self.loc.tr("dashboard"), 0)
-        self.btn_history = self._add_nav_btn(sidebar_layout, "📈  " + self.loc.tr("history"), 1)
-        self.btn_diagnostics = self._add_nav_btn(sidebar_layout, "🔍  " + self.loc.tr("diagnostics"), 2)
-        self.btn_settings = self._add_nav_btn(sidebar_layout, "⚙️  " + self.loc.tr("settings"), 3)
-        self.btn_about = self._add_nav_btn(sidebar_layout, "ℹ️  " + self.loc.tr("about"), 4)
+        self.btn_dashboard = self._add_nav_btn(sidebar_layout, 0)
+        self.btn_history = self._add_nav_btn(sidebar_layout, 1)
+        self.btn_diagnostics = self._add_nav_btn(sidebar_layout, 2)
+        self.btn_settings = self._add_nav_btn(sidebar_layout, 3)
+        self.btn_about = self._add_nav_btn(sidebar_layout, 4)
 
         sidebar_layout.addStretch()
 
@@ -161,8 +188,6 @@ class MainWindow(QMainWindow):
         self.center_alert = CenterAlertOverlay(None)
         self.center_alert.activated.connect(self.show_and_activate)
 
-        from PyQt6 import sip
-
         popup = self.notification_popup
         overlay = self.center_alert
 
@@ -191,13 +216,63 @@ class MainWindow(QMainWindow):
         self._apply_layout_direction()
         self.switch_view(0)
 
-    def _add_nav_btn(self, layout, text: str, index: int) -> QPushButton:
-        btn = QPushButton(text)
+    def _nav_button_text(self, index: int) -> str:
+        """Full label when expanded, icon only while the sidebar is collapsed."""
+        icon, label_key = self._NAV_ITEMS[index]
+        if self._sidebar_collapsed:
+            return icon
+        return f"{icon}  {self.loc.tr(label_key)}"
+
+    def _add_nav_btn(self, layout, index: int) -> QPushButton:
+        btn = QPushButton(self._nav_button_text(index))
         btn.setCheckable(True)
+        btn.setAccessibleName(self.loc.tr(self._NAV_ITEMS[index][1]))
         btn.clicked.connect(lambda: self.switch_view(index))
         layout.addWidget(btn)
         self.nav_buttons.append(btn)
         return btn
+
+    def _refresh_nav_buttons(self):
+        """Refresh the nav labels/tooltips for the current language and mode."""
+        for index, btn in enumerate(self.nav_buttons):
+            label = self.loc.tr(self._NAV_ITEMS[index][1])
+            btn.setText(self._nav_button_text(index))
+            btn.setAccessibleName(label)
+            # Tooltips keep the destination readable while only icons are shown.
+            btn.setToolTip(label if self._sidebar_collapsed else "")
+
+    def toggle_sidebar(self):
+        """Collapse the sidebar to icons only, or restore the full labels."""
+        self.set_sidebar_collapsed(not self._sidebar_collapsed)
+
+    def set_sidebar_collapsed(self, collapsed: bool):
+        """Apply the requested sidebar mode without touching the active page."""
+        collapsed = bool(collapsed)
+        self._sidebar_collapsed = collapsed
+
+        self.sidebar.setFixedWidth(
+            self.SIDEBAR_COLLAPSED_WIDTH if collapsed else self.SIDEBAR_EXPANDED_WIDTH)
+        # A narrower rail also needs narrower side margins so the icons stay centered.
+        edge = 8 if collapsed else 16
+        self.sidebar_layout.setContentsMargins(edge, 24, edge, 24)
+
+        self.brand_title.setVisible(not collapsed)
+        self.sidebar.setProperty("collapsed", "true" if collapsed else "false")
+        self._refresh_nav_buttons()
+        self._update_sidebar_toggle()
+
+        # The collapsed rules live on the buttons themselves, so repolish them.
+        for btn in [self.btn_sidebar_toggle, *self.nav_buttons]:
+            btn.setProperty("collapsed", "true" if collapsed else "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        self.sidebar.style().unpolish(self.sidebar)
+        self.sidebar.style().polish(self.sidebar)
+
+    def _update_sidebar_toggle(self):
+        text = self.loc.tr("expand_sidebar" if self._sidebar_collapsed else "collapse_sidebar")
+        self.btn_sidebar_toggle.setToolTip(text)
+        self.btn_sidebar_toggle.setAccessibleName(text)
 
     def switch_view(self, index: int):
         """Show a page and keep the sidebar in sync (cheap on repeated clicks)."""
@@ -301,12 +376,9 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self.loc.tr("app_name"))
         self.brand_title.setText(self.loc.tr("app_name"))
 
-        # Nav labels
-        self.btn_dashboard.setText("📊  " + self.loc.tr("dashboard"))
-        self.btn_history.setText("📈  " + self.loc.tr("history"))
-        self.btn_diagnostics.setText("🔍  " + self.loc.tr("diagnostics"))
-        self.btn_settings.setText("⚙️  " + self.loc.tr("settings"))
-        self.btn_about.setText("ℹ️  " + self.loc.tr("about"))
+        # Nav labels (kept icon-only while the sidebar stays collapsed)
+        self._refresh_nav_buttons()
+        self._update_sidebar_toggle()
 
         # Views
         self.view_dashboard.retranslate_ui()
@@ -520,11 +592,44 @@ class MainWindow(QMainWindow):
         if self.settings.get("close_to_tray", True):
             event.ignore()
             self.hide()
-            self.tray_manager.show_message(
-                self.loc.tr("app_name"), self.loc.tr("tray_background_msg"))
+            self._show_background_notice()
         else:
             event.accept()
             self.force_exit()
+
+    def _show_background_notice(self):
+        """Tell the user the app keeps running, using the app's own popup.
+
+        `QSystemTrayIcon.showMessage` becomes a Windows shell balloon/toast that
+        is labelled with the host executable - "Python" when the app runs from
+        source - and ignores the app theme, so it looks like a Python error. The
+        themed side popup keeps the real app name, matches the rest of the UI and
+        still works after the main window is hidden.
+        """
+        if not bool(self.settings.get("popup_notifications_enabled", True)):
+            return
+        # Follow the same global / quiet-hours gates as every other notification
+        # (the cooldown does not apply to a one-off status note).
+        if not self.notif_mgr.can_send(NotificationType.GENERAL.value, bypass_cooldown=True):
+            return
+
+        popup = getattr(self, "notification_popup", None)
+        if popup is None:
+            return
+        # A battery alert is more important than a status note: never replace it.
+        if popup.isVisible():
+            return
+        center_alert = getattr(self, "center_alert", None)
+        if center_alert is not None and center_alert.isVisible():
+            return
+
+        popup.show_notification(
+            self.loc.tr("app_name"),
+            self.loc.tr("tray_background_msg"),
+            severity="info",
+            duration_ms=self._popup_duration_ms(),
+            dismiss_tooltip=self.loc.tr("dismiss_alert"),
+        )
 
     def changeEvent(self, event):
         """Handle window minimize."""
