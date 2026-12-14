@@ -28,7 +28,7 @@
 #define AppVersion     "1.0.0"
 #define AppVersionNum  "1.0.0.0"
 #define AppPublisher   "Battery Guardian Team"
-#define AppURL         "https://github.com/battery-guardian/battery-guardian"
+#define AppURL         "https://github.com/abukhalomaa-ops/Battery-Guardian"
 #define AppExeName     "BatteryGuardian.exe"
 #define SourceDir      "dist\BatteryGuardian"
 #define IconFile       "assets\icons\app_icon.ico"

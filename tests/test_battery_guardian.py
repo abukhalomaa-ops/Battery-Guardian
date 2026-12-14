@@ -2388,6 +2388,109 @@ def test_spec_file_has_no_hardcoded_drive_paths():
     assert "D:/" not in text
 
 
+def test_about_version_comparison_helpers():
+    """Release tags compare numerically, so v1.10.0 is newer than v1.9.9."""
+    from ui.about_view import is_newer_version, parse_version
+
+    assert parse_version("v1.2.3") == (1, 2, 3)
+    assert parse_version("2.0") == (2, 0)
+    assert parse_version("1.0.0-beta.2") == (1, 0, 0)
+    assert parse_version("not-a-version") == ()
+
+    assert is_newer_version("v1.0.1", "1.0.0") is True
+    assert is_newer_version("v1.10.0", "1.9.9") is True
+    assert is_newer_version("v1.0.0", "1.0.0") is False
+    assert is_newer_version("v1.0.0-beta.2", "1.0.0") is False
+    assert is_newer_version("", "1.0.0") is False
+
+
+def test_about_github_button_opens_project_repository(monkeypatch, qt_app):
+    """The GitHub button must open the real repository, not the old placeholder."""
+    import ui.about_view as about_module
+    from utils.constants import GITHUB_API_URL, GITHUB_URL
+
+    assert GITHUB_URL == "https://github.com/abukhalomaa-ops/Battery-Guardian"
+    assert GITHUB_API_URL == "https://api.github.com/repos/abukhalomaa-ops/Battery-Guardian"
+
+    opened = []
+
+    class FakeDesktopServices:
+        @staticmethod
+        def openUrl(url):
+            opened.append(url.toString())
+            return True
+
+    monkeypatch.setattr(about_module, "QDesktopServices", FakeDesktopServices)
+
+    loc = LocalizationManager(current_lang="en")
+    view = about_module.AboutView(loc)
+    try:
+        view.btn_github.click()
+        assert opened == [GITHUB_URL]
+    finally:
+        view.deleteLater()
+
+
+def test_about_update_check_flow_without_network(monkeypatch, qt_app):
+    """The update checker reports newer tags and treats equal tags as up to date."""
+    import ui.about_view as about_module
+
+    loc = LocalizationManager(current_lang="en")
+    view = about_module.AboutView(loc)
+    updates = []
+    infos = []
+
+    class FakeMessageBox:
+        """No-op stand-in so the test never opens a modal dialog."""
+
+        @staticmethod
+        def information(*args, **kwargs):
+            infos.append(args)
+
+        @staticmethod
+        def warning(*args, **kwargs):
+            infos.append(args)
+
+    monkeypatch.setattr(about_module, "QMessageBox", FakeMessageBox)
+    monkeypatch.setattr(
+        view, "_show_update_available",
+        lambda tag, url: updates.append((tag, url)),
+    )
+    try:
+        view._set_checking(True)
+        view._finish_check("v1.0.1", "https://example.test/releases")
+        assert updates == [("v1.0.1", "https://example.test/releases")]
+        assert view.btn_check_update.isEnabled() is True
+
+        view._finish_check("v1.0.0", "https://example.test/releases")
+        assert len(infos) == 1
+        assert updates == [("v1.0.1", "https://example.test/releases")]
+    finally:
+        view.deleteLater()
+
+
+def test_about_check_updates_starts_a_single_request(monkeypatch, qt_app):
+    """Double-clicking the button must not launch parallel GitHub requests."""
+    import ui.about_view as about_module
+    from utils.constants import GITHUB_API_URL
+
+    loc = LocalizationManager(current_lang="en")
+    view = about_module.AboutView(loc)
+    requested = []
+    try:
+        monkeypatch.setattr(
+            view, "_start_request",
+            lambda url, handler: requested.append(url),
+        )
+        view._check_updates()
+        view._check_updates()
+        assert requested == [f"{GITHUB_API_URL}/releases/latest"]
+        assert view.btn_check_update.isEnabled() is False
+    finally:
+        view._set_checking(False)
+        view.deleteLater()
+
+
 
 
 

@@ -189,7 +189,7 @@ Battery Guardian/
 │   ├── history_view.py          # Chart, table, notification log, CSV export
 │   ├── diagnostics_view.py      # Plain-language health checks
 │   ├── settings_view.py         # All settings sections
-│   ├── about_view.py            # Version, credits, update check stub
+│   ├── about_view.py            # Version, credits, GitHub release update check
 │   ├── tray_manager.py          # System tray menu + dynamic badge icon
 │   ├── splash_screen.py         # Branded splash screen
 │   ├── theme.py                 # Dynamic QSS (dark/light + accent + RTL)

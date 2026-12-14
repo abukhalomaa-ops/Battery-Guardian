@@ -167,7 +167,13 @@
   "developer": "Development Team",
   "technologies": "Built with: Python 3, PyQt6, SQLite, WMI",
   "check_updates": "Check for Updates",
+  "checking_updates": "Checking for updates...",
   "up_to_date": "You are running the latest version!",
+  "no_releases": "No release has been published on GitHub yet; you are running the latest available version.",
+  "update_available_title": "Update Available",
+  "update_available_msg": "A newer version ({version}) is available; you are running {current}.\nDo you want to open the releases page to download it?",
+  "open_releases": "Open Releases Page",
+  "update_check_failed": "Could not check for updates. Please verify your internet connection and try again.",
   "github_repo": "GitHub Repository",
 
   "notif_low_title": "Warning: Low Battery",

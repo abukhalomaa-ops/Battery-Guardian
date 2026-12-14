@@ -12,7 +12,8 @@ APP_VERSION = "1.0.0"
 APP_AUTHOR = "Battery Guardian Team"
 APP_DESCRIPTION = "A modern, intelligent battery monitor for Windows with smart notifications and health insights."
 APP_DESCRIPTION_AR = "برنامج حديث وذكي لمراقبة بطارية الكمبيوتر المحمول مع إشعارات ذكية وإحصائيات متقدمة."
-GITHUB_URL = "https://github.com/battery-guardian/battery-guardian"
+GITHUB_URL = "https://github.com/abukhalomaa-ops/Battery-Guardian"
+GITHUB_API_URL = "https://api.github.com/repos/abukhalomaa-ops/Battery-Guardian"
 
 # Paths
 # When frozen by PyInstaller, bundled resources live in sys._MEIPASS,
